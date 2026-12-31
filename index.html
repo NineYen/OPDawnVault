@@ -7,6 +7,7 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="theme-color" content="#0b1320" />
   <title>OPTCG Vault — Live Price &amp; Collection Tracker</title>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
   <style>
     :root {
@@ -69,17 +70,19 @@
       display: flex;
       align-items: center;
       justify-content: space-between;
+      gap: 8px;
       margin-bottom: 10px;
     }
 
     .brand {
       display: flex;
       align-items: center;
-      gap: 8px;
+      gap: 7px;
       font-weight: 800;
-      font-size: 17px;
-      letter-spacing: 0.4px;
+      font-size: 16px;
+      letter-spacing: 0.3px;
       color: var(--gold);
+      white-space: nowrap;
     }
 
     .brand-badge {
@@ -93,9 +96,40 @@
       border-radius: 4px;
     }
 
+    .header-right {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      min-width: 0;
+    }
+
     .last-sync {
       font-size: 11px;
       color: var(--text-muted);
+      white-space: nowrap;
+    }
+
+    .auth-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      background: var(--bg-card-elev);
+      border: 1px solid var(--border);
+      color: var(--text);
+      border-radius: 999px;
+      padding: 4px 10px;
+      font-size: 11px;
+      font-weight: 700;
+      cursor: pointer;
+      max-width: 155px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .auth-pill.signed-in {
+      border-color: rgba(46, 204, 143, 0.45);
+      color: var(--emerald);
     }
 
     .portfolio-banner {
@@ -134,6 +168,38 @@
       color: var(--text);
     }
 
+    /* Migration Banner */
+    .migration-banner {
+      background: linear-gradient(135deg, #1b3152 0%, #122136 100%);
+      border: 1px solid var(--gold);
+      border-radius: 12px;
+      padding: 12px;
+      margin-bottom: 12px;
+      display: none;
+    }
+
+    .migration-banner.show {
+      display: block;
+    }
+
+    .migration-title {
+      font-size: 13px;
+      font-weight: 800;
+      color: var(--gold);
+      margin: 0 0 4px;
+    }
+
+    .migration-text {
+      font-size: 12px;
+      color: var(--text);
+      margin: 0 0 10px;
+    }
+
+    .migration-actions {
+      display: flex;
+      gap: 8px;
+    }
+
     /* Tabs */
     .tab-panel {
       display: none;
@@ -159,6 +225,7 @@
 
     input[type="text"],
     input[type="search"],
+    input[type="email"],
     select {
       width: 100%;
       background: var(--bg-card);
@@ -199,6 +266,11 @@
       cursor: not-allowed;
     }
 
+    .btn-sm {
+      padding: 8px 11px;
+      font-size: 12px;
+    }
+
     .btn-gold {
       background: linear-gradient(180deg, #f0c961 0%, #d4a138 100%);
       color: #0b1320;
@@ -218,6 +290,63 @@
 
     .btn-full {
       width: 100%;
+    }
+
+    /* Modal Sheet for Auth */
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(3, 7, 14, 0.78);
+      backdrop-filter: blur(6px);
+      -webkit-backdrop-filter: blur(6px);
+      z-index: 60;
+      display: none;
+      align-items: flex-end;
+      justify-content: center;
+    }
+
+    .modal-backdrop.open {
+      display: flex;
+    }
+
+    .modal-sheet {
+      width: 100%;
+      max-width: 430px;
+      background: var(--bg-ocean);
+      border-top: 1px solid var(--gold);
+      border-radius: 18px 18px 0 0;
+      padding: 18px 16px calc(22px + var(--safe-bottom));
+      animation: slideUp 0.18s ease-out;
+    }
+
+    @keyframes slideUp {
+      from { transform: translateY(100%); }
+      to { transform: translateY(0); }
+    }
+
+    .modal-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 10px;
+    }
+
+    .modal-title {
+      font-size: 16px;
+      font-weight: 800;
+      color: var(--gold);
+      margin: 0;
+    }
+
+    .close-btn {
+      background: var(--bg-card);
+      border: 1px solid var(--border-subtle);
+      color: var(--text-muted);
+      width: 30px;
+      height: 30px;
+      border-radius: 8px;
+      font-size: 16px;
+      cursor: pointer;
     }
 
     /* Scanner Card */
@@ -596,7 +725,7 @@
       opacity: 0;
       pointer-events: none;
       transition: opacity 0.2s ease, transform 0.2s ease;
-      z-index: 50;
+      z-index: 70;
       max-width: 90vw;
       white-space: nowrap;
       overflow: hidden;
@@ -643,7 +772,7 @@
 </head>
 <body>
   <div class="app-shell">
-    <!-- Top Sticky Banner -->
+    <!-- Top Header -->
     <header class="top-header">
       <div class="brand-row">
         <div class="brand">
@@ -651,130 +780,175 @@
           <span>OPTCG Vault</span>
           <span class="brand-badge">Live</span>
         </div>
-        <div class="last-sync" id="headerSync">Never synced</div>
+        <div class="header-right">
+          <span id="cloudSyncBadge" class="last-sync">Local</span>
+          <button type="button" id="authBtn" class="auth-pill">&#9729; Sign In</button>
+        </div>
       </div>
+
       <div class="portfolio-banner">
         <div class="stat-block">
           <div class="stat-label">Portfolio Value (USD)</div>
-          <div class="stat-value" id="totalValue">$0.00</div>
+          <div id="totalValue" class="stat-value">$0.00</div>
         </div>
         <div class="stat-block">
           <div class="stat-label">Total Cards</div>
-          <div class="stat-value secondary" id="totalCards">0</div>
+          <div id="totalCards" class="stat-value secondary">0</div>
         </div>
       </div>
     </header>
 
-    <!-- TAB 1: COLLECTION -->
-    <main class="tab-panel active" id="tab-collection">
+    <!-- Tab 1: Collection -->
+    <main id="tab-collection" class="tab-panel active">
+      <div id="migrationBanner" class="migration-banner">
+        <p class="migration-title">&#9729; Local Cards Found on This iPhone</p>
+        <p id="migrationText" class="migration-text">You have cards saved locally on this device. Import them into your cloud account?</p>
+        <div class="migration-actions">
+          <button type="button" id="migrateImportBtn" class="btn btn-gold btn-sm">Import to Cloud</button>
+          <button type="button" id="migrateDismissBtn" class="btn btn-outline btn-sm">Skip</button>
+        </div>
+      </div>
+
       <div class="filter-row">
-        <input type="search" id="collectionFilter" placeholder="Filter owned cards..." />
+        <input type="search" id="collectionFilter" placeholder="Filter name or code..." />
         <select id="collectionSort" aria-label="Sort collection">
           <option value="value_desc">Highest $</option>
-          <option value="recent">Newest</option>
+          <option value="newest">Newest</option>
           <option value="code_asc">Code A-Z</option>
           <option value="qty_desc">Qty High</option>
         </select>
       </div>
-      <div class="card-grid" id="collectionList"></div>
+
+      <div id="collectionList" class="card-grid"></div>
     </main>
 
-    <!-- TAB 2: SCAN / ADD -->
-    <main class="tab-panel" id="tab-scan">
+    <!-- Tab 2: Scan / Add -->
+    <section id="tab-scan" class="tab-panel">
       <div class="scanner-box">
         <p class="scanner-title">iPhone On-Device Card Scanner</p>
         <p class="scanner-sub">Snap the bottom-right code (e.g. OP05-119). Processed locally with Tesseract.js — zero API keys.</p>
-        <input type="file" id="cameraInput" class="hidden-file" accept="image/*" capture="environment" />
-        <button type="button" class="btn btn-gold btn-full" id="scanBtn">
-          <span>&#128247;</span> Scan Card with Camera
-        </button>
+        <input type="file" id="cameraInput" accept="image/*" capture="environment" class="hidden-file" />
+        <button type="button" id="scanBtn" class="btn btn-gold btn-full">&#128247; Scan Card with Camera</button>
         <div class="ocr-options">
-          <label><input type="checkbox" id="invertToggle" /> Light text on dark box</label>
+          <label>
+            <input type="checkbox" id="invertToggle" checked />
+            Light text on dark box
+          </label>
         </div>
-        <div class="ocr-status" id="ocrStatus"></div>
+        <div id="ocrStatus" class="ocr-status"></div>
       </div>
 
       <div class="segmented" role="tablist">
-        <button type="button" class="seg-btn active" id="modeCodeBtn">By Card Code</button>
-        <button type="button" class="seg-btn" id="modeNameBtn">By Card Name</button>
+        <button type="button" id="modeCodeBtn" class="seg-btn active">By Card Code</button>
+        <button type="button" id="modeNameBtn" class="seg-btn">By Card Name</button>
       </div>
 
       <form id="searchForm" class="search-bar-wrap">
-        <input type="text" id="searchInput" placeholder="e.g. OP05-119 or ST01-001" autocomplete="off" autocapitalize="characters" />
-        <button type="submit" class="btn btn-gold" id="searchBtn">Search</button>
+        <input type="search" id="searchInput" placeholder="e.g. OP05-119 or ST01-001" autocomplete="off" />
+        <button type="submit" id="searchBtn" class="btn btn-gold">Search</button>
       </form>
 
       <div class="section-head">
-        <h2 class="section-title" id="resultsTitle">Matching Printings</h2>
-        <span class="last-sync" id="resultsCount"></span>
+        <h2 id="resultsTitle" class="section-title">Matching Printings</h2>
+        <span id="resultsCount" class="price-sub"></span>
       </div>
-      <div class="card-grid" id="searchResults">
+
+      <div id="searchResults" class="card-grid">
         <div class="empty-state">
           <span class="emoji">&#129517;</span>
           Scan a card or enter a code like <strong>OP05-119</strong> or <strong>ST01-001</strong> to see every printing (Base, Alt Art, SP, Manga Rare) with live USD prices.
         </div>
       </div>
-    </main>
+    </section>
 
-    <!-- TAB 3: STATS -->
-    <main class="tab-panel" id="tab-stats">
+    <!-- Tab 3: Stats -->
+    <section id="tab-stats" class="tab-panel">
       <div class="panel">
         <h3>
           <span>Treasure Breakdown</span>
-          <span class="last-sync" id="statsUpdated">Never updated</span>
+          <span id="statsUpdated" class="price-sub">Never updated</span>
         </h3>
         <div class="stat-grid">
           <div class="mini-stat">
             <div class="label">Total Value</div>
-            <div class="val" id="statsTotalValue">$0.00</div>
+            <div id="statsTotalValue" class="val">$0.00</div>
           </div>
           <div class="mini-stat">
             <div class="label">Total Copies</div>
-            <div class="val" id="statsTotalCopies">0</div>
+            <div id="statsTotalCopies" class="val">0</div>
           </div>
           <div class="mini-stat">
             <div class="label">Unique Variants</div>
-            <div class="val" id="statsUnique">0</div>
+            <div id="statsUnique" class="val">0</div>
           </div>
           <div class="mini-stat">
             <div class="label">Top Card Value</div>
-            <div class="val" id="statsTopVal">$0.00</div>
+            <div id="statsTopVal" class="val">$0.00</div>
           </div>
         </div>
       </div>
 
       <div class="panel">
         <h3>Live Market Sync</h3>
-        <p style="margin:0 0 10px; font-size:12px; color:var(--text-muted);">
-          Re-fetches latest USD <code>market_price</code> from <strong>optcgapi.com</strong> for every unique card code in your vault.
+        <p class="scanner-sub" style="text-align:left; margin-bottom:10px;">
+          Re-fetches latest USD <code>market_price</code> from optcgapi.com for every unique card code in your vault.
         </p>
-        <button type="button" class="btn btn-gold btn-full" id="refreshPricesBtn">
-          &#8635; Refresh Prices
-        </button>
-        <div class="ocr-status" id="refreshStatus" style="text-align:center;"></div>
+        <button type="button" id="refreshPricesBtn" class="btn btn-gold btn-full">&#8635; Refresh Prices</button>
+        <div id="refreshStatus" class="ocr-status" style="text-align:center;"></div>
       </div>
 
       <div class="panel">
         <h3>Value by Set</h3>
         <div id="setBreakdown">
-          <div style="font-size:12px; color:var(--text-muted);">No cards tracked yet.</div>
+          <p class="price-sub" style="margin:0;">No cards tracked yet.</p>
         </div>
       </div>
 
       <div class="panel">
-        <h3>Local Backups</h3>
+        <h3>Cloud &amp; Local Backups</h3>
         <div class="btn-stack">
-          <button type="button" class="btn btn-outline btn-full" id="exportBtn">&#11015; Export JSON Backup</button>
-          <button type="button" class="btn btn-outline btn-full" id="importBtn">&#11014; Import JSON Backup</button>
-          <input type="file" id="importFile" class="hidden-file" accept="application/json,.json" />
-          <button type="button" class="btn btn-danger btn-full" id="clearBtn">&#128465; Clear Local Collection</button>
+          <button type="button" id="statsAccountBtn" class="btn btn-outline btn-full">&#9729; Cloud Account &amp; Sync</button>
+          <button type="button" id="exportBtn" class="btn btn-outline btn-full">&#11015; Export JSON Backup</button>
+          <button type="button" id="importBtn" class="btn btn-outline btn-full">&#11014; Import JSON Backup</button>
+          <input type="file" id="importFile" accept="application/json,.json" class="hidden-file" />
+          <button type="button" id="clearBtn" class="btn btn-danger btn-full">&#128465; Clear Collection</button>
         </div>
       </div>
-    </main>
+    </section>
   </div>
 
-  <!-- Fixed Bottom Navigation -->
-  <nav class="bottom-nav" aria-label="Primary Navigation">
+  <!-- Auth Modal Sheet -->
+  <div id="authModal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="authModalTitle">
+    <div class="modal-sheet">
+      <div class="modal-head">
+        <h3 id="authModalTitle" class="modal-title">&#9729; OPTCG Cloud Sync</h3>
+        <button type="button" id="closeAuthModal" class="close-btn" aria-label="Close">&times;</button>
+      </div>
+
+      <div id="authSignedOutView">
+        <p class="scanner-sub" style="text-align:left; margin-bottom:12px;">
+          Sign in with your email to sync your One Piece collection across devices. Each friend gets their own private vault.
+        </p>
+        <form id="magicLinkForm" class="btn-stack">
+          <input type="email" id="authEmailInput" placeholder="you@example.com" required autocomplete="email" />
+          <button type="submit" id="sendMagicLinkBtn" class="btn btn-gold btn-full">Send Magic Login Link</button>
+        </form>
+        <div id="authStatus" class="ocr-status" style="text-align:left;"></div>
+      </div>
+
+      <div id="authSignedInView" style="display:none;">
+        <p class="price-sub" style="margin:0 0 4px;">Signed in as</p>
+        <p id="signedInEmail" style="margin:0 0 14px; font-weight:700; color:var(--text); word-break:break-all;"></p>
+        <div class="btn-stack">
+          <button type="button" id="forceCloudPullBtn" class="btn btn-outline btn-full">&#8635; Sync Now from Cloud</button>
+          <button type="button" id="signOutBtn" class="btn btn-danger btn-full">Sign Out</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Bottom Navigation -->
+  <nav class="bottom-nav" aria-label="Primary">
     <button type="button" class="nav-btn active" data-tab="collection">
       <span class="nav-icon">&#128450;</span>
       <span>Collection</span>
@@ -789,22 +963,37 @@
     </button>
   </nav>
 
-  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+  <!-- Toast -->
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
 
   <script>
+    // Supabase Config
+    const SUPABASE_URL = 'https://spqbvgypuenbztfrwxrc.supabase.co';
+    const SUPABASE_ANON_KEY = 'sb_publishable_aSpnFHFYrbQEfir-DMkYQug_i-CzCVqB';
+    const supabaseClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+
     const STORAGE_KEY = 'optcg_vault_collection_v1';
     const META_KEY = 'optcg_vault_meta_v1';
+    const MIGRATED_KEY_PREFIX = 'optcg_vault_migrated_';
     const CODE_REGEX = /\b(OP|ST|EB|PRB|P)\d{2}-\d{3}\b/i;
 
     let collection = [];
     let meta = { lastUpdated: null };
     let searchMode = 'code';
     let toastTimer = null;
+    let currentUser = null;
+    let pendingLocalCards = [];
+    let cloudSaveTimer = null;
 
     // Elements
     const elTotalValue = document.getElementById('totalValue');
     const elTotalCards = document.getElementById('totalCards');
-    const elHeaderSync = document.getElementById('headerSync');
+    const elCloudSyncBadge = document.getElementById('cloudSyncBadge');
+    const elAuthBtn = document.getElementById('authBtn');
+    const elMigrationBanner = document.getElementById('migrationBanner');
+    const elMigrationText = document.getElementById('migrationText');
+    const elMigrateImportBtn = document.getElementById('migrateImportBtn');
+    const elMigrateDismissBtn = document.getElementById('migrateDismissBtn');
     const elCollectionList = document.getElementById('collectionList');
     const elCollectionFilter = document.getElementById('collectionFilter');
     const elCollectionSort = document.getElementById('collectionSort');
@@ -822,17 +1011,31 @@
     const elResultsCount = document.getElementById('resultsCount');
     const elRefreshBtn = document.getElementById('refreshPricesBtn');
     const elRefreshStatus = document.getElementById('refreshStatus');
+    const elStatsAccountBtn = document.getElementById('statsAccountBtn');
     const elExportBtn = document.getElementById('exportBtn');
     const elImportBtn = document.getElementById('importBtn');
     const elImportFile = document.getElementById('importFile');
     const elClearBtn = document.getElementById('clearBtn');
     const elToast = document.getElementById('toast');
 
+    // Auth Modal Elements
+    const elAuthModal = document.getElementById('authModal');
+    const elCloseAuthModal = document.getElementById('closeAuthModal');
+    const elAuthSignedOutView = document.getElementById('authSignedOutView');
+    const elAuthSignedInView = document.getElementById('authSignedInView');
+    const elMagicLinkForm = document.getElementById('magicLinkForm');
+    const elAuthEmailInput = document.getElementById('authEmailInput');
+    const elSendMagicLinkBtn = document.getElementById('sendMagicLinkBtn');
+    const elAuthStatus = document.getElementById('authStatus');
+    const elSignedInEmail = document.getElementById('signedInEmail');
+    const elForceCloudPullBtn = document.getElementById('forceCloudPullBtn');
+    const elSignOutBtn = document.getElementById('signOutBtn');
+
     function showToast(msg) {
       elToast.textContent = msg;
       elToast.classList.add('show');
       clearTimeout(toastTimer);
-      toastTimer = setTimeout(() => elToast.classList.remove('show'), 2200);
+      toastTimer = setTimeout(() => elToast.classList.remove('show'), 2400);
     }
 
     function fmtUSD(n) {
@@ -857,14 +1060,18 @@
         .replace(/'/g, '&#39;');
     }
 
-    function loadState() {
+    function getLocalCollectionSnapshot() {
       try {
         const raw = localStorage.getItem(STORAGE_KEY);
-        collection = raw ? JSON.parse(raw) : [];
-        if (!Array.isArray(collection)) collection = [];
+        const parsed = raw ? JSON.parse(raw) : [];
+        return Array.isArray(parsed) ? parsed : [];
       } catch {
-        collection = [];
+        return [];
       }
+    }
+
+    function loadState() {
+      collection = getLocalCollectionSnapshot();
       try {
         const rawMeta = localStorage.getItem(META_KEY);
         meta = rawMeta ? JSON.parse(rawMeta) : { lastUpdated: null };
@@ -876,8 +1083,212 @@
     function saveState() {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(collection));
       localStorage.setItem(META_KEY, JSON.stringify(meta));
+      if (currentUser) {
+        scheduleCloudPush();
+      }
     }
 
+    // --- SUPABASE CLOUD SYNC ---
+    function updateAuthUI() {
+      if (currentUser) {
+        const shortName = currentUser.email ? currentUser.email.split('@')[0] : 'Vault';
+        elAuthBtn.textContent = `\u2601\uFE0F ${shortName}`;
+        elAuthBtn.classList.add('signed-in');
+        elCloudSyncBadge.textContent = 'Synced';
+        elAuthSignedOutView.style.display = 'none';
+        elAuthSignedInView.style.display = 'block';
+        elSignedInEmail.textContent = currentUser.email || currentUser.id;
+      } else {
+        elAuthBtn.innerHTML = '&#9729; Sign In';
+        elAuthBtn.classList.remove('signed-in');
+        elCloudSyncBadge.textContent = 'Local';
+        elAuthSignedOutView.style.display = 'block';
+        elAuthSignedInView.style.display = 'none';
+      }
+    }
+
+    function scheduleCloudPush() {
+      if (!currentUser) return;
+      elCloudSyncBadge.textContent = 'Saving...';
+      clearTimeout(cloudSaveTimer);
+      cloudSaveTimer = setTimeout(() => pushToCloud(), 450);
+    }
+
+    async function pushToCloud() {
+      if (!currentUser) return;
+      try {
+        const { error } = await supabaseClient
+          .from('collections')
+          .upsert({
+            user_id: currentUser.id,
+            cards: collection,
+            updated_at: new Date().toISOString()
+          }, { onConflict: 'user_id' });
+        if (error) throw error;
+        elCloudSyncBadge.textContent = 'Synced';
+      } catch (err) {
+        console.error('Cloud push error:', err);
+        elCloudSyncBadge.textContent = 'Sync Err';
+        showToast('Cloud sync failed — saved locally');
+      }
+    }
+
+    function mergeCardArrays(baseCards, incomingCards) {
+      const map = new Map();
+      for (const c of baseCards) {
+        map.set(c.key, { ...c });
+      }
+      for (const inc of incomingCards) {
+        if (!inc || !inc.key) continue;
+        if (map.has(inc.key)) {
+          const existing = map.get(inc.key);
+          existing.qty = (Number(existing.qty) || 0) + (Number(inc.qty) || 1);
+          if (inc.market_price != null) existing.market_price = Number(inc.market_price) || existing.market_price;
+          existing.addedAt = Math.max(existing.addedAt || 0, inc.addedAt || 0);
+        } else {
+          map.set(inc.key, { ...inc });
+        }
+      }
+      return Array.from(map.values());
+    }
+
+    async function syncOnSignIn(user, showNotify = false) {
+      currentUser = user;
+      updateAuthUI();
+      elCloudSyncBadge.textContent = 'Syncing...';
+      const localSnapshot = getLocalCollectionSnapshot();
+      const migratedFlag = localStorage.getItem(MIGRATED_KEY_PREFIX + user.id);
+
+      try {
+        const { data, error } = await supabaseClient
+          .from('collections')
+          .select('cards, updated_at')
+          .eq('user_id', user.id)
+          .maybeSingle();
+        if (error) throw error;
+
+        if (data && Array.isArray(data.cards)) {
+          collection = data.cards;
+          localStorage.setItem(STORAGE_KEY, JSON.stringify(collection));
+          renderAll();
+          elCloudSyncBadge.textContent = 'Synced';
+
+          if (!migratedFlag && localSnapshot.length > 0) {
+            const cloudKeys = new Set(data.cards.map(c => `${c.key}:${c.qty}`));
+            const hasDiff = localSnapshot.some(c => !cloudKeys.has(`${c.key}:${c.qty}`));
+            if (hasDiff) {
+              pendingLocalCards = localSnapshot;
+              const totalCopies = localSnapshot.reduce((s, c) => s + (Number(c.qty) || 1), 0);
+              elMigrationText.textContent = `Found ${totalCopies} card${totalCopies === 1 ? '' : 's'} saved on this iPhone. Merge them into your cloud vault?`;
+              elMigrationBanner.classList.add('show');
+            } else {
+              localStorage.setItem(MIGRATED_KEY_PREFIX + user.id, '1');
+            }
+          }
+        } else {
+          if (!migratedFlag && localSnapshot.length > 0) {
+            pendingLocalCards = localSnapshot;
+            const totalCopies = localSnapshot.reduce((s, c) => s + (Number(c.qty) || 1), 0);
+            elMigrationText.textContent = `Found ${totalCopies} card${totalCopies === 1 ? '' : 's'} saved on this iPhone. Upload them to your new cloud vault?`;
+            elMigrationBanner.classList.add('show');
+          }
+          await pushToCloud();
+        }
+        if (showNotify) showToast('Signed in & synced with cloud');
+      } catch (err) {
+        console.error('Cloud pull error:', err);
+        elCloudSyncBadge.textContent = 'Offline';
+        showToast('Could not fetch cloud vault');
+      }
+    }
+
+    // Migration Banner Handlers
+    elMigrateImportBtn.addEventListener('click', async () => {
+      if (!currentUser || !pendingLocalCards.length) return;
+      collection = mergeCardArrays(collection, pendingLocalCards);
+      localStorage.setItem(MIGRATED_KEY_PREFIX + currentUser.id, '1');
+      pendingLocalCards = [];
+      elMigrationBanner.classList.remove('show');
+      saveState();
+      renderAll();
+      await pushToCloud();
+      showToast('Local cards imported to cloud!');
+    });
+
+    elMigrateDismissBtn.addEventListener('click', () => {
+      if (currentUser) {
+        localStorage.setItem(MIGRATED_KEY_PREFIX + currentUser.id, '1');
+      }
+      pendingLocalCards = [];
+      elMigrationBanner.classList.remove('show');
+    });
+
+    // Auth Modal & Magic Link Handlers
+    function openAuthModal() {
+      elAuthStatus.textContent = '';
+      elAuthStatus.classList.remove('error');
+      updateAuthUI();
+      elAuthModal.classList.add('open');
+    }
+
+    elAuthBtn.addEventListener('click', openAuthModal);
+    elStatsAccountBtn.addEventListener('click', openAuthModal);
+    elCloseAuthModal.addEventListener('click', () => elAuthModal.classList.remove('open'));
+    elAuthModal.addEventListener('click', (e) => {
+      if (e.target === elAuthModal) elAuthModal.classList.remove('open');
+    });
+
+    elMagicLinkForm.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const email = elAuthEmailInput.value.trim();
+      if (!email) return;
+      elSendMagicLinkBtn.disabled = true;
+      elSendMagicLinkBtn.innerHTML = '<span class="spinner"></span> Sending...';
+      elAuthStatus.classList.remove('error');
+      elAuthStatus.textContent = '';
+      try {
+        const redirectTo = window.location.origin + window.location.pathname;
+        const { error } = await supabaseClient.auth.signInWithOtp({
+          email,
+          options: { emailRedirectTo: redirectTo }
+        });
+        if (error) throw error;
+        elAuthStatus.textContent = `Magic link sent to ${email}! Open your Mail app on this iPhone and tap the link.`;
+      } catch (err) {
+        elAuthStatus.classList.add('error');
+        elAuthStatus.textContent = err.message || 'Failed to send magic link.';
+      } finally {
+        elSendMagicLinkBtn.disabled = false;
+        elSendMagicLinkBtn.textContent = 'Send Magic Login Link';
+      }
+    });
+
+    elForceCloudPullBtn.addEventListener('click', async () => {
+      if (!currentUser) return;
+      await syncOnSignIn(currentUser, true);
+      elAuthModal.classList.remove('open');
+    });
+
+    elSignOutBtn.addEventListener('click', async () => {
+      await supabaseClient.auth.signOut();
+      currentUser = null;
+      elMigrationBanner.classList.remove('show');
+      updateAuthUI();
+      elAuthModal.classList.remove('open');
+      showToast('Signed out');
+    });
+
+    supabaseClient.auth.onAuthStateChange((event, session) => {
+      if (session && session.user) {
+        const isFreshSignIn = event === 'SIGNED_IN';
+        syncOnSignIn(session.user, isFreshSignIn);
+      } else {
+        currentUser = null;
+        updateAuthUI();
+      }
+    });
+
+    // --- EXISTING OPTCG VAULT LOGIC ---
     function getUniqueKey(card) {
       const code = (card.card_set_id || '').toUpperCase();
       const imgId = card.card_image_id || card.card_image || 'default';
@@ -886,13 +1297,11 @@
 
     function normalizeOcrCode(raw) {
       let cleaned = (raw || '').toUpperCase().replace(/\s+/g, '');
-      // Fix common O/0 OCR typos in the numeric suffix (e.g. OPO5-119 -> OP05-119)
       cleaned = cleaned.replace(/^(OP|ST|EB|PRB|P)([O0-9]{2})-([O0-9]{3})/, (_, prefix, setNum, cardNum) => {
         return `${prefix}${setNum.replace(/O/g, '0')}-${cardNum.replace(/O/g, '0')}`;
       });
       const m = cleaned.match(CODE_REGEX);
       if (m) return m[0].toUpperCase();
-      // Fallback: broader match with O/0 repair
       const loose = cleaned.replace(/[^A-Z0-9-]/g, '').match(/(OP|ST|EB|PRB|P)[O0-9]{2}-[O0-9]{3}/);
       if (loose) {
         return loose[0].replace(/^(OP|ST|EB|PRB|P)([O0-9]{2})-([O0-9]{3})/, (_, p, s, c) => {
@@ -902,7 +1311,6 @@
       return '';
     }
 
-    // Foil-card canvas preprocessing + Tesseract.js OCR
     async function readCardCode(file) {
       const img = await new Promise((res, rej) => {
         const i = new Image(), url = URL.createObjectURL(file);
@@ -910,17 +1318,13 @@
         i.onerror = () => { URL.revokeObjectURL(url); rej(new Error('Invalid image')); };
         i.src = url;
       });
-
-      // Crop bottom-right corner (adjust ratios if your framing varies)
       const sx = img.width * 0.65, sy = img.height * 0.88;
       const sw = img.width * 0.35, sh = img.height * 0.12;
       const canvas = document.createElement('canvas');
-      canvas.width = sw * 2; // 2x upscale improves OCR on small print
+      canvas.width = sw * 2;
       canvas.height = sh * 2;
       const ctx = canvas.getContext('2d', { willReadFrequently: true });
       ctx.drawImage(img, sx, sy, sw, sh, 0, 0, canvas.width, canvas.height);
-
-      // High-contrast grayscale + binary threshold to cut foil glare
       const imgData = ctx.getImageData(0, 0, canvas.width, canvas.height);
       const d = imgData.data;
       const invert = elInvertToggle.checked;
@@ -930,8 +1334,6 @@
         d[i] = d[i + 1] = d[i + 2] = bw;
       }
       ctx.putImageData(imgData, 0, 0);
-
-      // Run Tesseract.js (assumes window.Tesseract is loaded)
       const { data: { text } } = await Tesseract.recognize(canvas, 'eng', {
         tessedit_char_whitelist: 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-',
         tessedit_pageseg_mode: Tesseract.PSM.SINGLE_LINE
@@ -940,7 +1342,6 @@
       return match ? match[0] : text.trim();
     }
 
-    // OPTCG API Fetchers
     async function fetchByCode(code) {
       const clean = code.trim().toUpperCase();
       const setUrl = `https://optcgapi.com/api/sets/card/${encodeURIComponent(clean)}/`;
@@ -951,8 +1352,6 @@
           if (Array.isArray(data) && data.length > 0) return data;
         }
       } catch (_) {}
-
-      // Automatic fallback for Starter Decks
       const deckUrl = `https://optcgapi.com/api/decks/card/${encodeURIComponent(clean)}/`;
       const resDeck = await fetch(deckUrl);
       if (resDeck.ok) {
@@ -1035,8 +1434,6 @@
 
       elTotalValue.textContent = fmtUSD(totalVal);
       elTotalCards.textContent = totalQty.toLocaleString('en-US');
-      elHeaderSync.textContent = meta.lastUpdated ? `Updated ${fmtTime(meta.lastUpdated)}` : 'Never synced';
-
       document.getElementById('statsTotalValue').textContent = fmtUSD(totalVal);
       document.getElementById('statsTotalCopies').textContent = totalQty.toLocaleString('en-US');
       document.getElementById('statsUnique').textContent = collection.length.toLocaleString('en-US');
@@ -1046,7 +1443,7 @@
       const breakdownEl = document.getElementById('setBreakdown');
       const entries = Object.entries(setTotals).sort((a, b) => b[1] - a[1]);
       if (!entries.length) {
-        breakdownEl.innerHTML = '<div style="font-size:12px; color:var(--text-muted);">No cards tracked yet.</div>';
+        breakdownEl.innerHTML = '<p class="price-sub" style="margin:0;">No cards tracked yet.</p>';
       } else {
         breakdownEl.innerHTML = entries.map(([setCode, val]) => `
           <div class="set-row">
@@ -1082,7 +1479,8 @@
           <div class="empty-state">
             <span class="emoji">&#127988;&#8205;&#9760;&#65039;</span>
             ${collection.length ? 'No owned cards match your filter.' : 'Your treasure chest is empty. Tap <strong>Scan / Add</strong> below to add your first One Piece card!'}
-          </div>`;
+          </div>
+        `;
         return;
       }
 
@@ -1110,7 +1508,8 @@
                 <button type="button" class="icon-btn del" data-action="del" data-key="${escapeHtml(c.key)}" aria-label="Delete card">&#128465;</button>
               </div>
             </div>
-          </div>`;
+          </div>
+        `;
       }).join('');
     }
 
@@ -1126,7 +1525,8 @@
           <div class="empty-state">
             <span class="emoji">&#128270;</span>
             No printings found for <strong>${escapeHtml(query)}</strong>. Try a code like <strong>OP05-119</strong> or switch to Name search.
-          </div>`;
+          </div>
+        `;
         return;
       }
 
@@ -1148,7 +1548,8 @@
                 <span class="tag gold">+ Tap to Add</span>
               </div>
             </div>
-          </div>`;
+          </div>
+        `;
       }).join('');
 
       elSearchResults.querySelectorAll('[data-result-idx]').forEach(el => {
@@ -1162,11 +1563,9 @@
     async function runSearch(query) {
       const q = (query || '').trim();
       if (!q) return;
-
       elSearchBtn.disabled = true;
       elSearchBtn.innerHTML = '<span class="spinner"></span>';
       elResultsTitle.textContent = searchMode === 'code' ? `Printings for ${q.toUpperCase()}` : `Results for "${q}"`;
-
       try {
         const data = searchMode === 'code' ? await fetchByCode(q) : await fetchByName(q);
         renderSearchResults(data, q);
@@ -1176,7 +1575,8 @@
           <div class="empty-state">
             <span class="emoji">&#9888;&#65039;</span>
             Failed to reach optcgapi.com. Check your connection and try again.
-          </div>`;
+          </div>
+        `;
       } finally {
         elSearchBtn.disabled = false;
         elSearchBtn.textContent = 'Search';
@@ -1202,6 +1602,7 @@
       if (action === 'dec') updateQty(key, -1);
       if (action === 'del') removeCard(key);
     });
+
     elCollectionFilter.addEventListener('input', renderCollection);
     elCollectionSort.addEventListener('change', renderCollection);
 
@@ -1213,6 +1614,7 @@
       elSearchInput.placeholder = mode === 'code' ? 'e.g. OP05-119 or ST01-001' : 'e.g. Monkey D. Luffy';
       elSearchInput.focus();
     }
+
     elModeCodeBtn.addEventListener('click', () => setSearchMode('code'));
     elModeNameBtn.addEventListener('click', () => setSearchMode('name'));
 
@@ -1223,13 +1625,13 @@
 
     // Camera Scanner
     elScanBtn.addEventListener('click', () => elCameraInput.click());
+
     elCameraInput.addEventListener('change', async (e) => {
       const file = e.target.files && e.target.files[0];
       if (!file) return;
       elScanBtn.disabled = true;
       elOcrStatus.classList.remove('error');
       elOcrStatus.textContent = 'Preprocessing foil glare & running OCR...';
-
       try {
         const rawText = await readCardCode(file);
         const extracted = normalizeOcrCode(rawText);
@@ -1308,6 +1710,7 @@
     });
 
     elImportBtn.addEventListener('click', () => elImportFile.click());
+
     elImportFile.addEventListener('change', async (e) => {
       const file = e.target.files && e.target.files[0];
       if (!file) return;
@@ -1330,7 +1733,7 @@
 
     elClearBtn.addEventListener('click', () => {
       if (!collection.length) return;
-      if (confirm('Clear all cards from this device? Make sure you exported a JSON backup first.')) {
+      if (confirm('Clear all cards from this vault? Make sure you exported a JSON backup first.')) {
         collection = [];
         meta.lastUpdated = null;
         saveState();
